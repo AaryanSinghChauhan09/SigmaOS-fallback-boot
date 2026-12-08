@@ -1,164 +1,126 @@
-//! SigmaOS-fallback-boot — CLI over the persistent boot store.
-//!
-//! Commands:
-//!   boot add <id> <name> [kind] [detail]
-//!   boot list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
-//!
-//! Store location: `--store PATH`, `$SIGMAOS_FALLBACK_BOOT_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/fallback-boot.db`.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! sigmaos-fallback-boot — boot counting / fallback entry tool.
 
+use fallback_boot as lib;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
-
-use fallback_boot::{Boot, Event, FallbackBoot};
-
-fn fail(msg: impl std::fmt::Display) -> ExitCode {
-    eprintln!("sigmaos-fallback-boot: {msg}");
-    ExitCode::FAILURE
-}
 
 fn usage() -> ! {
-    eprintln!(
-        "usage: sigmaos-fallback-boot [--store PATH] <command>\n\
-         \n\
-         commands:\n\
-         \x20 boot add <id> <name> [kind] [detail]\n\
-         \x20 boot list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
-    );
+    eprintln!("usage: sigmaos-fallback-boot <cmd> [args]");
+    eprintln!("  list [dir]              list BLS entries with boot counters");
+    eprintln!("  select [dir]            show which entry would boot now");
+    eprintln!("  fail <idx> [dir]        record a failed attempt on entry idx");
+    eprintln!("  success <idx> [dir]     clear counter on entry idx");
+    eprintln!("  rewrite <file> <l> <d>  rewrite +l-d token in an entry file");
     std::process::exit(2);
 }
 
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_FALLBACK_BOOT_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/fallback-boot.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/fallback-boot.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("fallback-boot.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
+fn entries_dir(args: &[String], pos: usize) -> PathBuf {
+    if let Some(d) = args.get(pos) {
+        PathBuf::from(d)
+    } else if let Ok(d) = std::env::var("SIGMAOS_BOOT_ENTRIES_DIR") {
+        PathBuf::from(d)
+    } else {
+        PathBuf::from("/efi/loader/entries")
     }
-    Ok((path, rest))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 {
         usage();
     }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
-    };
-    let mut store = match FallbackBoot::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
-    match cmd {
-        "boot" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_boot(Boot {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+    match args[1].as_str() {
+        "list" => {
+            let dir = entries_dir(&args, 2);
+            let entries = lib::load_bls_dir(&dir);
+            if entries.is_empty() {
+                eprintln!("no entries in {}", dir.display());
+                return ExitCode::FAILURE;
+            }
+            for (i, e) in entries.iter().enumerate() {
+                let cnt = e.count.map(|c| c.render()).unwrap_or_else(|| "-".into());
+                let elig = if e.eligible() { "" } else { " (exhausted)" };
+                println!(
+                    "{i}: {} [{}] tries={}{}{}",
+                    e.title,
+                    cnt,
+                    e.count.map(|c| c.tries_done).unwrap_or(0),
+                    if e.fallback { " fallback" } else { "" },
+                    elig
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        "select" => {
+            let dir = entries_dir(&args, 2);
+            let entries = lib::load_bls_dir(&dir);
+            match lib::select_boot(&entries) {
+                Some(i) => {
+                    println!("{}", entries[i].title);
+                    ExitCode::SUCCESS
+                }
+                None => ExitCode::FAILURE,
+            }
+        }
+        "fail" | "success" if args.len() >= 3 => {
+            let idx: usize = match args[2].parse() {
+                Ok(i) => i,
+                Err(_) => usage(),
+            };
+            let dir = entries_dir(&args, 3);
+            let mut entries = lib::load_bls_dir(&dir);
+            if idx >= entries.len() {
+                eprintln!("no entry at index {idx}");
+                return ExitCode::FAILURE;
+            }
+            if args[1] == "fail" {
+                lib::record_failure(&mut entries, idx);
+            } else {
+                lib::record_success(&mut entries, idx);
+            }
+            // persist: rewrite the entry file
+            let files: Vec<PathBuf> = std::fs::read_dir(&dir)
+                .map(|rd| {
+                    rd.flatten()
+                        .map(|e| e.path())
+                        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("conf"))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut files = files;
+            files.sort();
+            if let (Some(e), Some(f)) = (entries.get(idx), files.get(idx)) {
+                if let Some(c) = e.count {
+                    if let Ok(text) = std::fs::read_to_string(f) {
+                        let new = lib::rewrite_count(&text, &c);
+                        if let Err(err) = std::fs::write(f, new) {
+                            eprintln!("write failed: {err}");
+                            return ExitCode::FAILURE;
+                        }
+                    }
                 }
             }
-            Some("list") => {
-                for it in store.boots() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
+            println!("entry {idx} updated");
+            ExitCode::SUCCESS
+        }
+        "rewrite" if args.len() == 5 => {
+            let l: u32 = args[3].parse().unwrap_or_else(|_| usage());
+            let d: u32 = args[4].parse().unwrap_or_else(|_| usage());
+            let text = match std::fs::read_to_string(&args[2]) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
                 }
-            }
-            _ => usage(),
-        },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
-                }
-            }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
-                }
-            }
-            _ => usage(),
-        },
-        "stats" => {
-            println!("boots: {}", store.boot_count());
-            println!("events: {}", store.event_count());
+            };
+            let c = lib::BootCount {
+                tries_left: Some(l),
+                tries_done: d,
+            };
+            print!("{}", lib::rewrite_count(&text, &c));
+            ExitCode::SUCCESS
         }
         _ => usage(),
     }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
-        }
-    }
-    ExitCode::SUCCESS
 }
