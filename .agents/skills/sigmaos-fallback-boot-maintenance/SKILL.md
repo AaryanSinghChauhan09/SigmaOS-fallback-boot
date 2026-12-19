@@ -1,6 +1,6 @@
 ---
 name: sigmaos-fallback-boot-maintenance
-description: Maintain SigmaOS-fallback-boot (system): fallback boot component
+description: "Maintain SigmaOS-fallback-boot (system): fallback boot component"
 ---
 
 # SigmaOS-fallback-boot Maintenance & Parity Skill
