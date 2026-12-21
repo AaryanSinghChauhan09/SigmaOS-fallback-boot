@@ -7,7 +7,7 @@ description = "fallback-boot — boot counting and fallback entry selection"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-fallback-boot"]
 depends_on = []
 
 [maturity]
