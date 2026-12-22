@@ -1,6 +1,6 @@
 # SigmaOS-fallback-boot
 
-- **Description:** fallback boot component
+- **Description:** fallback-boot — boot counting and fallback entry selection
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~501 non-empty LOC
 - **Tests:** `tests/` present
