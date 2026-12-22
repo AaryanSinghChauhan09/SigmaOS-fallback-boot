@@ -4,7 +4,7 @@ fallback boot component
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-fallback-boot`
 - **Maturity:** Implemented
 - **Language:** rust
 
