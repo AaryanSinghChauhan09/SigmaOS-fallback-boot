@@ -3,7 +3,7 @@ name = "SigmaOS-fallback-boot"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "SigmaOS fallback-boot component - boot"
+description = "fallback-boot — boot counting and fallback entry selection"
 
 [lib]
 name = "fallback_boot"
