@@ -63,6 +63,15 @@ Architectural and reliability patterns inspired by mature open-source components
 2. Add QEMU/OVMF hardware-in-the-loop and fault-injection tests covering corrupted metadata and partial-write recovery.
 3. Integrate cleanly with `SigmaOS-system` and `SigmaOS-ISO` boot profiles for end-to-end verified boot.
 
+### Debian-Track Readiness (Debian/Mint-style stability)
+
+1. **Removable-media fallback** — Debian `grub-install` does not create
+   the `\EFI\BOOT\BOOTX64.EFI` fallback on fixed disks; UEFI fallback
+   boot only works for removable media. The e2e relies on the
+   `efibootmgr` entry persisting in OVMF vars — keep that path working.
+2. **Verification** — exercise fallback scenarios inside the Debian
+   live image QEMU boot before claiming support.
+
 <!-- sigmaos-whats-next:begin -->
 
 ## What's next
