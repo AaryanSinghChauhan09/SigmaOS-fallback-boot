@@ -3,7 +3,7 @@ name = "SigmaOS-fallback-boot"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "fallback-boot — boot counting and fallback entry selection"
+description = "Boot counting and fallback entry selection"
 license = "GPL-3.0-or-later"
 upstream = []
 

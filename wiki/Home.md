@@ -4,7 +4,7 @@ fallback boot component
 
 ## Overview
 
-`SigmaOS-fallback-boot` — fallback-boot — boot counting and fallback entry selection. It follows the fleet-wide
+`SigmaOS-fallback-boot` — Boot counting and fallback entry selection. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 

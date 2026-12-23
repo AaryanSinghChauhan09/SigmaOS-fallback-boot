@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** fallback-boot — boot counting and fallback entry selection
+- **Description:** Boot counting and fallback entry selection
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-fallback-boot` · Version `0.1.0` · Kind `boot` · Category `Boot`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No
